@@ -1,0 +1,6 @@
+{
+  "name": "Amar AI Hisab",
+  "description": "ব্যক্তিগত আয়-ব্যয়, ধারের খাতা ও স্মার্ট AI হিসাব ট্র্যাকার PWA (Google Sheets ও Gemini AI সমৃদ্ধ)",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
