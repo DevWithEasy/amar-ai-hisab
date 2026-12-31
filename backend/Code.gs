@@ -77,6 +77,14 @@ function doPost(e) {
       return jsonResponse({ ok: true, key: body.key, value: body.value });
     }
 
+    if (action === "aiExtract") {
+      return jsonResponse(handleAiExtract(body));
+    }
+
+    if (action === "aiAdvise") {
+      return jsonResponse(handleAiAdvise(body));
+    }
+
     return jsonResponse({ ok: false, error: "Unknown action: " + action });
 
   } catch (err) {
@@ -84,6 +92,121 @@ function doPost(e) {
   } finally {
     try { lock.releaseLock(); } catch (_) {}
   }
+}
+
+function getGeminiKey_() {
+  const key = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
+  if (!key) {
+    throw new Error("GEMINI_API_KEY is not set in Apps Script Properties.");
+  }
+  return key;
+}
+
+function callGeminiAppsScript_(payload) {
+  const apiKey = getGeminiKey_();
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey);
+  const res = UrlFetchApp.fetch(url, {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  const code = res.getResponseCode();
+  const body = JSON.parse(res.getContentText() || "{}");
+  if (code < 200 || code >= 300) {
+    throw new Error((body.error && body.error.message) || ("Gemini HTTP " + code));
+  }
+  const text = (body.candidates && body.candidates[0] && body.candidates[0].content && body.candidates[0].content.parts && body.candidates[0].content.parts[0] && body.candidates[0].content.parts[0].text) || "{}";
+  return JSON.parse(text);
+}
+
+function handleAiExtract(body) {
+  const todayDate = body.todayDate || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  const categories = Array.isArray(body.categories) ? body.categories : [];
+  const expenseCats = categories.filter(c => c.type === "Expense").map(c => c.name).filter(Boolean);
+  const incomeCats = categories.filter(c => c.type === "Income").map(c => c.name).filter(Boolean);
+
+  const systemText = "You are Amar AI Hisab, an expert Bengali & Banglish personal finance & loan extraction engine.\n"
+    + "Today's date is " + todayDate + ".\n"
+    + "Distinguish strictly between regular Transactions (Income/Expense) and Loans (BORROW, REPAY_BORROW, LEND, REPAY_LEND).\n"
+    + "Expense categories: " + (expenseCats.join(", ") || "খাবার ও নাস্তা, বাজার-সদাই, যাতায়াত, বাসা ভাড়া ও বিল, কেনাকাটা, স্বাস্থ্য ও ওষুধ, আড্ডা ও বিনোদন, অন্যান্য খরচ") + "\n"
+    + "Income categories: " + (incomeCats.join(", ") || "বেতন, ব্যবসা / ফ্রিল্যান্সিং, বোনাস / উপহার, অন্যান্য আয়") + "\n"
+    + "Resolve relative dates into YYYY-MM-DD and return JSON matching the schema.";
+
+  const parts = [];
+  if (body.imageBase64) {
+    parts.push({ inline_data: { mime_type: body.imageMimeType || "image/jpeg", data: body.imageBase64 } });
+  }
+  if (body.audioBase64) {
+    parts.push({ inline_data: { mime_type: String(body.audioMimeType || "audio/webm").split(";")[0], data: body.audioBase64 } });
+  }
+  parts.push({ text: body.text ? ("User input: " + body.text) : "Extract all income, expense, and loan entries in Bengali as JSON." });
+
+  const parsed = callGeminiAppsScript_({
+    system_instruction: { parts: [{ text: systemText }] },
+    contents: [{ role: "user", parts: parts }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          entries: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                entryKind: { type: "STRING", enum: ["transaction", "loan"] },
+                date: { type: "STRING" },
+                type: { type: "STRING", enum: ["Income", "Expense", "BORROW", "REPAY_BORROW", "LEND", "REPAY_LEND"] },
+                category: { type: "STRING" },
+                item: { type: "STRING" },
+                person: { type: "STRING" },
+                note: { type: "STRING" },
+                amount: { type: "NUMBER" }
+              },
+              required: ["entryKind", "date", "type", "amount"]
+            }
+          },
+          summary: { type: "STRING" }
+        },
+        required: ["entries", "summary"]
+      }
+    }
+  });
+
+  return {
+    ok: true,
+    entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+    summary: parsed.summary || ""
+  };
+}
+
+function handleAiAdvise(body) {
+  const payload = body.payload || {};
+  const prompt = "মাস: " + payload.month + "\nমোট আয়: ৳" + payload.totalIncome + "\nমোট ব্যয়: ৳" + payload.totalExpense
+    + "\nনিট সঞ্চয়: ৳" + payload.netSavings + "\nদৈনিক গড় ব্যয়: ৳" + payload.dailyBurnRate
+    + "\nমাস শেষে সম্ভাব্য ব্যয়: ৳" + payload.projectedTotal + "\nগত মাসের ব্যয়: ৳" + payload.prevMonthExpense
+    + "\nখাতভিত্তিক ব্যয়: " + JSON.stringify(payload.categoryBreakdown || [])
+    + "\nসর্বোচ্চ ব্যয়: " + JSON.stringify(payload.topExpenses || []);
+
+  const parsed = callGeminiAppsScript_({
+    system_instruction: { parts: [{ text: "You are a practical Bangladeshi personal finance advisor speaking natural Bengali. Return concise JSON advice." }] },
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          headline: { type: "STRING" },
+          observations: { type: "ARRAY", items: { type: "STRING" } },
+          actionSteps: { type: "ARRAY", items: { type: "STRING" } }
+        },
+        required: ["headline", "observations", "actionSteps"]
+      }
+    }
+  });
+
+  return { ok: true, advice: parsed };
 }
 
 function getValidatedSheet(ss, sheetName) {

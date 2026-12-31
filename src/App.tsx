@@ -192,18 +192,24 @@ export default function App() {
         .slice(0, 5)
         .map((t) => ({ item: t.item, category: t.category, amount: t.amount, date: t.date }));
 
-      const advice = await getMonthlyAIAdvice({
-        month: formatMonthBengali(selectedMonth),
-        totalIncome,
-        totalExpense,
-        netSavings: totalIncome - totalExpense,
-        dailyBurnRate,
-        projectedTotal,
-        prevMonthExpense,
-        monthlyBudget: store.monthlyBudget,
-        categoryBreakdown,
-        topExpenses,
-      });
+      const advice = await getMonthlyAIAdvice(
+        {
+          month: formatMonthBengali(selectedMonth),
+          totalIncome,
+          totalExpense,
+          netSavings: totalIncome - totalExpense,
+          dailyBurnRate,
+          projectedTotal,
+          prevMonthExpense,
+          monthlyBudget: store.monthlyBudget,
+          categoryBreakdown,
+          topExpenses,
+        },
+        {
+          appsScriptUrl: store.config.appsScriptUrl,
+          secretPin: store.config.secretPin,
+        }
+      );
 
       setAdvisorData(advice);
     } catch (err) {
@@ -249,7 +255,18 @@ export default function App() {
                   : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
               }`}
             >
-              ড্যাশবোর্ড
+              হিসাব
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('ai')}
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
+                activeView === 'ai'
+                  ? 'border-teal-600 text-teal-700 dark:border-teal-400 dark:text-teal-400'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+              }`}
+            >
+              AI ইনপুট
             </button>
             <button
               type="button"
@@ -359,34 +376,24 @@ export default function App() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-6">
         {activeView === 'dashboard' && (
-          <>
-            <SmartAIPanel
-              categories={store.dataset.Categories}
-              onExtracted={(entries, summary) => {
-                setAiExtractedEntries(entries);
-                setAiExtractSummary(summary);
-                setAiPreviewOpen(true);
-              }}
-            />
-            <DashboardView
-              selectedMonth={selectedMonth}
-              onChangeMonth={setSelectedMonth}
-              transactions={store.dataset.Transactions}
-              categories={store.dataset.Categories}
-              monthlyBudget={store.monthlyBudget}
-              onAddTransactionClick={() => {
-                setEditingTx(null);
-                setTxModalOpen(true);
-              }}
-              onEditTransaction={(tx) => {
-                setEditingTx(tx);
-                setTxModalOpen(true);
-              }}
-              onDeleteTransaction={store.deleteTransaction}
-              onLoadSampleData={store.loadSampleData}
-              onOpenAIAdvisor={fetchMonthlyAdvice}
-            />
-          </>
+          <DashboardView
+            selectedMonth={selectedMonth}
+            onChangeMonth={setSelectedMonth}
+            transactions={store.dataset.Transactions}
+            categories={store.dataset.Categories}
+            monthlyBudget={store.monthlyBudget}
+            onAddTransactionClick={() => {
+              setEditingTx(null);
+              setTxModalOpen(true);
+            }}
+            onEditTransaction={(tx) => {
+              setEditingTx(tx);
+              setTxModalOpen(true);
+            }}
+            onDeleteTransaction={store.deleteTransaction}
+            onLoadSampleData={store.loadSampleData}
+            onOpenAIAdvisor={fetchMonthlyAdvice}
+          />
         )}
 
         {activeView === 'loans' && (
@@ -409,6 +416,10 @@ export default function App() {
         {activeView === 'ai' && (
           <SmartAIPanel
             categories={store.dataset.Categories}
+            appsScriptAuth={{
+              appsScriptUrl: store.config.appsScriptUrl,
+              secretPin: store.config.secretPin,
+            }}
             onExtracted={(entries, summary) => {
               setAiExtractedEntries(entries);
               setAiExtractSummary(summary);

@@ -9,6 +9,7 @@ import type { AIExtractedEntry, CategoryRecord } from '../types/finance';
 
 interface SmartAIPanelProps {
   categories: CategoryRecord[];
+  appsScriptAuth?: { appsScriptUrl?: string; secretPin?: string };
   onExtracted: (entries: AIExtractedEntry[], summary: string) => void;
 }
 
@@ -18,7 +19,11 @@ const EXAMPLE_PROMPTS = [
   'রাফির কাছ থেকে ধার নেওয়া ২০০০ টাকা আজ শোধ করলাম',
 ];
 
-export const SmartAIPanel: React.FC<SmartAIPanelProps> = ({ categories, onExtracted }) => {
+export const SmartAIPanel: React.FC<SmartAIPanelProps> = ({
+  categories,
+  appsScriptAuth,
+  onExtracted,
+}) => {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -47,6 +52,7 @@ export const SmartAIPanel: React.FC<SmartAIPanelProps> = ({ categories, onExtrac
         imageBase64: imagePreview?.base64,
         imageMimeType: imagePreview?.mimeType,
         categories,
+        appsScriptAuth,
       });
 
       if (res.entries.length === 0) {
@@ -143,6 +149,7 @@ export const SmartAIPanel: React.FC<SmartAIPanelProps> = ({ categories, onExtrac
             audioMimeType: blob.type || 'audio/webm',
             text: text.trim() || undefined,
             categories,
+            appsScriptAuth,
           });
           if (res.entries.length === 0) {
             setError('অডিও থেকে কোনো হিসাব শনাক্ত করা যায়নি।');
